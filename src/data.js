@@ -1,23 +1,147 @@
-export const subjects = [
-  { name: 'Data Structures', icon: '🌳' },
-  { name: 'DBMS', icon: '🗄️' },
-  { name: 'Operating Systems', icon: '⚙️' },
-  { name: 'Projects', icon: '🚀' },
-  { name: 'Unsorted', icon: '📥' },
-]
+import { uid, makeBlock } from "./components/editor/blocks";
 
-export const initialNotes = [
-  { id: 1, title: 'Trees and traversals', body: 'Inorder, preorder, postorder. BFS uses a queue, DFS uses a stack.', subject: 'Data Structures', starred: true },
-  { id: 2, title: 'Process scheduling', body: 'FCFS, SJF, Round Robin, priority scheduling.', subject: 'Operating Systems', starred: true },
-  { id: 3, title: 'Collaborative workspace plan', body: 'Sidebar, top bar tabs, blocks, live editor with Yjs.', subject: 'Projects', starred: true },
-  { id: 4, title: 'Normalization', body: '1NF, 2NF, 3NF, BCNF.', subject: 'DBMS', starred: false },
-]
+const KEY = "student-planner-v1";
 
-export const initialTasks = [
-  { id: 1, title: 'Solve 5 tree problems', due: '2026-12-01', status: 'todo' },
-  { id: 2, title: 'Finish DBMS assignment', due: '2026-12-02', status: 'doing' },
-  { id: 3, title: 'Review scheduling notes', due: '2026-12-03', status: 'todo' },
-]
+export const USER = { name: "Bhuvana", initial: "B", role: "Student" };
 
-export const fmtDate = (d) =>
-  new Date(d + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+export const COVERS = [
+  { id: "sand", css: "linear-gradient(120deg,#efe3c8,#e6d3ae)" },
+  { id: "clay", css: "linear-gradient(120deg,#e8d2bd,#cfa782)" },
+  { id: "moss", css: "linear-gradient(120deg,#dde4c9,#b9c79f)" },
+  { id: "sky", css: "linear-gradient(120deg,#dce6ec,#b6cad8)" },
+  { id: "dusk", css: "linear-gradient(120deg,#e6d9e4,#cdb4c9)" },
+  { id: "ink", css: "linear-gradient(120deg,#4d4539,#2b2620)" },
+];
+
+export const localKey = (d = new Date()) => {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+};
+
+export const fmtDate = (key) =>
+  new Date(key + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+const b = (type, text = "", extra = {}) => ({ ...makeBlock(type, text), ...extra });
+
+export const TEMPLATES = [
+  {
+    name: "Study plan",
+    icon: "📅",
+    blocks: [
+      b("h2", "This week"),
+      b("todo", "Revise lecture notes"),
+      b("todo", "Finish assignment"),
+      b("todo", "Solve 5 practice problems"),
+      b("divider"),
+      b("h3", "Schedule"),
+      b("calendar"),
+    ],
+  },
+  {
+    name: "Lecture notes",
+    icon: "📝",
+    blocks: [
+      b("toc"),
+      b("h2", "Topic"),
+      b("text", ""),
+      b("h3", "Key points"),
+      b("bullet", ""),
+      b("toggle", "Questions to ask"),
+      b("callout", "Summary in one line"),
+    ],
+  },
+  {
+    name: "DSA tracker",
+    icon: "💻",
+    blocks: [
+      b("h2", "Problems"),
+      b("database"),
+      b("h3", "Template"),
+      b("code", "// write your solution here", { lang: "cpp" }),
+    ],
+  },
+  {
+    name: "Daily journal",
+    icon: "📖",
+    blocks: [b("h2", "Journal"), b("journal")],
+  },
+];
+
+const DEFAULT_PROPS = { status: "Not started", tag: "", due: "" };
+
+export const normalizePage = (p) => ({
+  parentId: null,
+  favorite: false,
+  cover: null,
+  font: "default",
+  small: false,
+  full: false,
+  comments: [],
+  ...p,
+  props: { ...DEFAULT_PROPS, ...(p.props || {}) },
+});
+
+export const newPage = (template, parentId = null) =>
+  normalizePage({
+    id: uid(),
+    parentId,
+    title: template ? template.name : "",
+    icon: template ? template.icon : null,
+    blocks: template ? template.blocks.map((x) => ({ ...x, id: uid() })) : [b("text", "")],
+    updatedAt: Date.now(),
+  });
+
+const seed = () => ({
+  pages: [
+    normalizePage({
+      id: "p1",
+      title: "My Student Workspace",
+      icon: "🎓",
+      blocks: [
+        b("h2", "Welcome"),
+        b("text", "Type / to add headings, to-dos, tables, calendars and more."),
+        b("todo", "Set up my weekly plan"),
+      ],
+      updatedAt: Date.now(),
+    }),
+    normalizePage({
+      id: "p2",
+      title: "Data Structures & Algorithms",
+      icon: "💻",
+      blocks: [
+        b("h2", "Practice log"),
+        b("todo", "Arrays and hashing"),
+        b("code", "int main() {\n  return 0;\n}", { lang: "cpp" }),
+      ],
+      updatedAt: Date.now(),
+    }),
+  ],
+  tasks: [
+    { id: "t1", title: "Practice DSA problems", subject: "DSA", due: localKey(), done: false },
+  ],
+  activity: {},
+});
+
+export function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (Array.isArray(s.pages) && Array.isArray(s.tasks) && s.activity) {
+        return { ...s, pages: s.pages.map(normalizePage) };
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return seed();
+}
+
+export function save(state) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* ignore */
+  }
+}

@@ -1,100 +1,30 @@
 :root {
-  /* Surfaces */
-  --bg: #ffffff;
-  --bg-sidebar: #f7f7f5;
-  --bg-hover: rgba(55, 53, 47, 0.08);
-  --bg-active: rgba(55, 53, 47, 0.16);
-  --border: rgba(55, 53, 47, 0.09);
-
-  /* Text */
-  --text: #37352f;
-  --text-secondary: rgba(55, 53, 47, 0.65);
-  --text-muted: rgba(55, 53, 47, 0.4);
-
-  /* Accent */
-  --accent: #2383e2;
-  --accent-bg: rgba(35, 131, 226, 0.14);
-
-  /* Notion text colours */
-  --c-gray: #9b9a97;   --c-brown: #64473a;  --c-orange: #d9730d;
-  --c-yellow: #dfab01; --c-green: #0f7b6c;  --c-blue: #0b6e99;
-  --c-purple: #6940a5; --c-pink: #ad1a72;   --c-red: #e03e3e;
-
-  /* Notion tag backgrounds */
-  --b-gray: #e3e2e0;   --b-brown: #eee0da;  --b-orange: #fadec9;
-  --b-yellow: #fdecc8; --b-green: #dbeddb;  --b-blue: #d3e5ef;
-  --b-purple: #e8deee; --b-pink: #f5e0e9;   --b-red: #ffe2dd;
-
-  /* Radius: sharp by default */
-  --r-none: 0;
-  --r-sm: 3px;
-  --r-md: 6px;
-  --r-pill: 999px;
+  --bg: #fbf8f2;
+  --bg-sidebar: #f7f3ea;
+  --bg-hover: #f1ebde;
+  --bg-active: #efe8d9;
+  --surface: #fffdf9;
+  --border: #e9e2d3;
+  --text: #2b2620;
+  --text-muted: #8a8173;
+  --accent: #6f5a3a;
+  --accent-text: #2f5d3a;
+  --code-bg: #f4efe4;
+  --radius: 4px;
+  --radius-lg: 14px;
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
 }
 
 * { box-sizing: border-box; }
-
+html, body, #root { height: 100%; margin: 0; }
 body {
-  margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont,
-    "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji",
-    Arial, sans-serif;
-  font-size: 16px;
-  line-height: 1.5;
+  font-family: var(--font-ui);
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
 }
-
-.sidebar { width: 240px; flex-shrink: 0; background: var(--bg-sidebar); border-right: 1px solid var(--border); }
-.topbar  { height: 45px; border-bottom: 1px solid var(--border); display: flex; align-items: center; }
-
-.sidebar-item {
-  display: flex; align-items: center; gap: 6px;
-  min-height: 27px; padding: 2px 10px; margin: 1px 4px;
-  font-size: 14px; color: var(--text-secondary);
-  border-radius: var(--r-sm); cursor: pointer;
-}
-.sidebar-item:hover  { background: var(--bg-hover); }
-.sidebar-item.active { background: var(--bg-active); color: var(--text); font-weight: 500; }
-
-.tab {
-  display: flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 8px; margin: 0 2px;
-  font-size: 14px; color: var(--text-secondary);
-  border-radius: var(--r-sm); cursor: pointer;
-}
-.tab:hover  { background: var(--bg-hover); }
-.tab.active { background: var(--bg-hover); color: var(--text); }
-
-.divider { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
-.tag    { border-radius: var(--r-pill); padding: 0 8px; font-size: 14px; }
-.avatar { border-radius: var(--r-pill); width: 22px; height: 22px; }
-
-.page-title { font-size: 40px; font-weight: 700; line-height: 1.2; }
-h1 { font-size: 30px; font-weight: 600; margin: 32px 0 4px; }
-h2 { font-size: 24px; font-weight: 600; margin: 22px 0 1px; }
-h3 { font-size: 20px; font-weight: 600; margin: 16px 0 1px; }
-
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: rgba(55,53,47,0.16); border-radius: 0; }
-::-webkit-scrollbar-thumb:hover { background: rgba(55,53,47,0.32); }
-
-/* Bare elements */
-button {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 10px; margin: 2px;
-  font: inherit; font-size: 14px; color: var(--text);
-  background: transparent; border: 1px solid transparent;
-  border-radius: var(--r-sm); cursor: pointer;
-}
-button:hover { background: var(--bg-hover); }
-
-input {
-  height: 28px; padding: 0 8px; font: inherit; font-size: 14px;
-  color: var(--text); background: var(--bg);
-  border: 1px solid var(--border); border-radius: var(--r-sm); outline: none;
-}
-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
-
-h1, h2, h3, h4 { margin: 24px 0 6px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+input { font: inherit; color: inherit; }
+::selection { background: #e6d9bd; }

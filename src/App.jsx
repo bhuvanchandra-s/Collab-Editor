@@ -1,120 +1,177 @@
-import { useState, useEffect } from 'react'
-import './theme.css'
-import './layout.css'
-import { subjects, initialNotes, initialTasks } from './data'
-import Sidebar from './components/Sidebar'
-import TopBar from './components/TopBar'
-import Home from './pages/Home'
-import Space from './pages/Space'
-import NoteView from './pages/NoteView'
+import { useEffect, useState } from "react";
+import Sidebar from "./components/Sidebar";
+import TopBar from "./components/TopBar";
+import Home from "./pages/Home";
+import Space from "./pages/Space";
+import NoteView from "./pages/NoteView";
+import { load, save, newPage, localKey } from "./data";
+import { uid } from "./components/editor/blocks";
 
 export default function App() {
-  const [notes, setNotes] = useState(initialNotes.map((n) => ({ ...n, icon: null })))
-  const [tasks, setTasks] = useState(initialTasks)
-  const [tabs, setTabs] = useState(['home', 'space'])
-  const [active, setActive] = useState('space')
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [subjectFilter, setSubjectFilter] = useState(null)
+  const [state, setState] = useState(load);
+  const [view, setView] = useState("home");
+  const [activeId, setActiveId] = useState(null);
+  const [tabs, setTabs] = useState([]);
 
-  const open = (id) => {
-    setTabs((t) => (t.includes(id) ? t : [...t, id]))
-    setActive(id)
-  }
+  useEffect(() => save(state), [state]);
 
-  const close = (id) => {
-    setTabs((t) => {
-      const next = t.filter((x) => x !== id)
-      return next.length ? next : ['space']
-    })
-    setActive((a) => {
-      if (a !== id) return a
-      const rest = tabs.filter((x) => x !== id)
-      return rest.length ? rest[rest.length - 1] : 'space'
-    })
-  }
+  const bump = (s) => {
+    const k = localKey();
+    return { ...s, activity: { ...s.activity, [k]: (s.activity[k] || 0) + 1 } };
+  };
 
-  const addNote = (subject = 'Unsorted') => {
-    const note = { id: Date.now(), title: '', body: '', subject, starred: false, icon: null }
-    setNotes((n) => [note, ...n])
-    open('note-' + note.id)
-  }
+  const openPage = (id) => {
+    setTabs((t) => (t.includes(id) ? t : [...t, id]));
+    setActiveId(id);
+    setView("note");
+  };
 
-  const updateNote = (id, patch) =>
-    setNotes((n) => n.map((x) => (x.id === id ? { ...x, ...patch } : x)))
+  const nav = (name) => {
+    setView(name);
+    setActiveId(null);
+  };
 
-  const toggleStar = (id) =>
-    setNotes((n) => n.map((x) => (x.id === id ? { ...x, starred: !x.starred } : x)))
-
-  const addTask = (title, due) =>
-    setTasks((t) => [...t, { id: Date.now(), title, due, status: 'todo' }])
-
-  const moveTask = (id, status) =>
-    setTasks((t) => t.map((x) => (x.id === id ? { ...x, status } : x)))
-
-  const openSubject = (name) => {
-    setSubjectFilter(name)
-    open('space')
-  }
-
-  const titleOf = (id) => {
-    if (id === 'home') return '🏠 Home'
-    if (id === 'space') return '🎓 Student Space'
-    const n = notes.find((x) => 'note-' + x.id === id)
-    return n ? (n.icon ? n.icon + ' ' : '') + (n.title || 'Untitled') : 'Untitled'
-  }
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.altKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault()
-        addNote('Unsorted')
+  const closeTab = (id) => {
+    const next = tabs.filter((x) => x !== id);
+    setTabs(next);
+    if (id === activeId) {
+      if (next.length) setActiveId(next[next.length - 1]);
+      else {
+        setActiveId(null);
+        setView("home");
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  };
 
-  const activeNote = notes.find((n) => 'note-' + n.id === active)
+  const createPage = (template, parentId = null) => {
+    const p = newPage(template, parentId);
+    setState((s) => bump({ ...s, pages: [...s.pages, p] }));
+    openPage(p.id);
+  };
+
+  const updatePage = (id, patch) =>
+    setState((s) =>
+      bump({
+        ...s,
+        pages: s.pages.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
+      })
+    );
+
+  const deletePage = (id) => {
+    const ids = [id];
+    for (let i = 0; i < ids.length; i++) {
+      state.pages.forEach((p) => {
+        if (p.parentId === ids[i] && !ids.includes(p.id)) ids.push(p.id);
+      });
+    }
+    const nextTabs = tabs.filter((t) => !ids.includes(t));
+    setTabs(nextTabs);
+    if (ids.includes(activeId)) {
+      if (nextTabs.length) setActiveId(nextTabs[nextTabs.length - 1]);
+      else {
+        setActiveId(null);
+        setView("home");
+      }
+    }
+    setState((s) => ({ ...s, pages: s.pages.filter((p) => !ids.includes(p.id)) }));
+  };
+
+  const duplicatePage = (id) => {
+    const src = state.pages.find((p) => p.id === id);
+    if (!src) return;
+    const copy = {
+      ...JSON.parse(JSON.stringify(src)),
+      id: uid(),
+      title: (src.title || "Untitled") + " (copy)",
+      blocks: src.blocks.map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: uid() })),
+      favorite: false,
+      updatedAt: Date.now(),
+    };
+    setState((s) => ({ ...s, pages: [...s.pages, copy] }));
+    openPage(copy.id);
+  };
+
+  const toggleFavorite = (id) =>
+    setState((s) => ({
+      ...s,
+      pages: s.pages.map((p) => (p.id === id ? { ...p, favorite: !p.favorite } : p)),
+    }));
+
+  const toggleTask = (id) =>
+    setState((s) =>
+      bump({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) })
+    );
+
+  const addTask = (t) =>
+    setState((s) => ({ ...s, tasks: [...s.tasks, { id: uid(), done: false, ...t }] }));
+
+  const deleteTask = (id) =>
+    setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) }));
+
+  const page = state.pages.find((p) => p.id === activeId);
+  const tabPages = tabs.map((id) => state.pages.find((p) => p.id === id)).filter(Boolean);
 
   return (
     <div className="app">
-      {sidebarOpen && (
-        <Sidebar
-          notes={notes}
-          subjects={subjects}
-          active={active}
-          subjectFilter={subjectFilter}
-          open={open}
-          openSubject={openSubject}
-          addNote={addNote}
-          updateNote={updateNote}
-        />
-      )}
-      <main className="main">
+      <Sidebar
+        pages={state.pages}
+        view={view}
+        activeId={activeId}
+        onNav={nav}
+        onOpenPage={openPage}
+        onNewPage={(tpl, parent) => createPage(tpl, parent)}
+        onIconChange={(id, icon) => updatePage(id, { icon })}
+      />
+      <div className="main">
         <TopBar
-          tabs={tabs}
-          active={active}
-          setActive={setActive}
-          close={close}
-          titleOf={titleOf}
-          toggleSidebar={() => setSidebarOpen((s) => !s)}
-          onNew={() => addNote('Unsorted')}
+          pages={state.pages}
+          tabs={tabPages}
+          view={view}
+          activeId={activeId}
+          onHome={() => nav("home")}
+          onOpenPage={openPage}
+          onCloseTab={closeTab}
         />
         <div className="content">
-          {active === 'home' && (
-            <Home notes={notes} tasks={tasks} subjects={subjects} open={open} openSubject={openSubject} />
-          )}
-          {active === 'space' && (
-            <Space
-              notes={notes} tasks={tasks} subjects={subjects}
-              subjectFilter={subjectFilter} setSubjectFilter={setSubjectFilter}
-              open={open} toggleStar={toggleStar}
-              addNote={addNote} addTask={addTask} moveTask={moveTask}
+          {view === "home" && (
+            <Home
+              pages={state.pages}
+              tasks={state.tasks}
+              activity={state.activity}
+              onOpenPage={openPage}
+              onNav={nav}
+              onToggleTask={toggleTask}
             />
           )}
-          {activeNote && <NoteView page={activeNote} updatePage={updateNote} />}
+          {view === "note" && page && (
+            <NoteView
+              key={page.id}
+              page={page}
+              pages={state.pages}
+              onUpdate={updatePage}
+              onDelete={deletePage}
+              onDuplicate={duplicatePage}
+              onToggleFavorite={toggleFavorite}
+              onOpenPage={openPage}
+              onNewSubpage={(parentId) => createPage(null, parentId)}
+            />
+          )}
+          {["pages", "tasks", "calendar", "progress", "templates"].includes(view) && (
+            <Space
+              view={view}
+              pages={state.pages}
+              tasks={state.tasks}
+              activity={state.activity}
+              onOpenPage={openPage}
+              onNewPage={createPage}
+              onToggleTask={toggleTask}
+              onAddTask={addTask}
+              onDeleteTask={deleteTask}
+            />
+          )}
         </div>
-      </main>
+      </div>
+      <button className="fab" onClick={() => createPage()} aria-label="New page">+</button>
     </div>
-  )
+  );
 }
