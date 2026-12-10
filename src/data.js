@@ -1,4 +1,7 @@
 import { uid, makeBlock } from "./components/editor/blocks";
+import { localKey } from "./utils/date";
+
+export { localKey, fmtDate } from "./utils/date";
 
 const KEY = "student-planner-v1";
 
@@ -12,15 +15,6 @@ export const COVERS = [
   { id: "dusk", css: "linear-gradient(120deg,#e6d9e4,#cdb4c9)" },
   { id: "ink", css: "linear-gradient(120deg,#4d4539,#2b2620)" },
 ];
-
-export const localKey = (d = new Date()) => {
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${day}`;
-};
-
-export const fmtDate = (key) =>
-  new Date(key + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 const b = (type, text = "", extra = {}) => ({ ...makeBlock(type, text), ...extra });
 
@@ -138,9 +132,30 @@ export function load() {
   return seed();
 }
 
+// Returns true when saved, false when the browser refused (e.g. storage full).
 export function save(state) {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const TABS_KEY = "student-planner-tabs-v1";
+
+export function loadTabs() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TABS_KEY));
+    return Array.isArray(t) ? t : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveTabs(tabs) {
+  try {
+    localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
   } catch {
     /* ignore */
   }

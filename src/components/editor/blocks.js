@@ -1,4 +1,7 @@
-export const uid = () => Math.random().toString(36).slice(2, 10);
+export const uid = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 export const STATUSES = ["Not started", "In progress", "Done"];
 

@@ -22,7 +22,6 @@ function Icon({ d }) {
 }
 
 export default function Sidebar({ pages, view, activeId, onNav, onOpenPage, onNewPage, onIconChange }) {
-  const [q, setQ] = useState("");
   const [pickerFor, setPickerFor] = useState(null);
   const [open, setOpen] = useState(() => new Set());
 
@@ -36,8 +35,6 @@ export default function Sidebar({ pages, view, activeId, onNav, onOpenPage, onNe
   const kids = (id) => pages.filter((x) => x.parentId === id);
   const roots = pages.filter((p) => !p.parentId || !pages.some((x) => x.id === p.parentId));
   const favorites = pages.filter((p) => p.favorite);
-  const searching = q.trim().length > 0;
-  const found = pages.filter((p) => (p.title || "Untitled").toLowerCase().includes(q.toLowerCase()));
 
   const row = (p, depth, withTree) => {
     const ch = withTree ? kids(p.id) : [];
@@ -88,13 +85,6 @@ export default function Sidebar({ pages, view, activeId, onNav, onOpenPage, onNe
         </div>
       </div>
 
-      <div className="side-search">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-          <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
-        </svg>
-        <input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-
       <nav className="nav">
         {NAV.map((n) => (
           <button key={n.id} className={"nav-item" + (view === n.id ? " active" : "")} onClick={() => onNav(n.id)}>
@@ -104,7 +94,7 @@ export default function Sidebar({ pages, view, activeId, onNav, onOpenPage, onNe
         ))}
       </nav>
 
-      {!searching && favorites.length > 0 && (
+      {favorites.length > 0 && (
         <>
           <div className="side-label">Favorites</div>
           <div className="side-pages">{favorites.map((p) => row(p, 0, false))}</div>
@@ -113,7 +103,7 @@ export default function Sidebar({ pages, view, activeId, onNav, onOpenPage, onNe
 
       <div className="side-label">Your pages</div>
       <div className="side-pages">
-        {searching ? found.map((p) => row(p, 0, false)) : roots.map((p) => row(p, 0, true))}
+        {roots.map((p) => row(p, 0, true))}
         <button className="new-note" onClick={() => onNewPage()}>+ New note</button>
       </div>
 

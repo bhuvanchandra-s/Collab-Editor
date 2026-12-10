@@ -4,6 +4,7 @@ import BlockEditor from "../components/editor/BlockEditor";
 import DefaultIcon from "../components/DefaultIcon";
 import { pageToMarkdown, downloadText } from "../exportMarkdown";
 import { uid } from "../components/editor/blocks";
+import { USER } from "../data";
 
 const FONTS = [
   { id: "default", label: "Default" },
@@ -45,7 +46,7 @@ export default function NoteView({
   const addComment = () => {
     if (!comment.trim()) return;
     onUpdate(page.id, {
-      comments: [...(page.comments || []), { id: uid(), text: comment.trim(), at: Date.now() }],
+      comments: [...(page.comments || []), { id: uid(), text: comment.trim(), author: USER.name, at: Date.now() }],
     });
     setComment("");
   };
@@ -101,7 +102,11 @@ export default function NoteView({
                 downloadText((page.title || "Untitled") + ".md", pageToMarkdown(page));
                 setMenu(null);
               }}>Export as Markdown</button>
-              <button className="pop-item danger" onClick={() => onDelete(page.id)}>Delete page</button>
+              <button className="pop-item danger" onClick={() => {
+                const subs = children.length ? ` and its ${children.length} sub-page(s)` : "";
+                if (window.confirm(`Delete "${page.title || "Untitled"}"${subs}? This cannot be undone.`)) onDelete(page.id);
+                setMenu(null);
+              }}>Delete page</button>
             </div>
           )}
         </div>
@@ -127,7 +132,7 @@ export default function NoteView({
         {(page.comments || []).map((c) => (
           <div className="comment" key={c.id}>
             <div className="comment-meta">
-              {new Date(c.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              {c.author ? c.author + " · " : ""}{new Date(c.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
               <button className="link-btn" onClick={() =>
                 onUpdate(page.id, { comments: page.comments.filter((x) => x.id !== c.id) })}>Delete</button>
             </div>

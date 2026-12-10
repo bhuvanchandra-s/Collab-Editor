@@ -62,7 +62,7 @@ function TasksView({ tasks, onToggleTask, onAddTask, onDeleteTask }) {
   );
 }
 
-function CalendarView({ tasks }) {
+function CalendarView({ tasks, pages, onOpenPage }) {
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth();
@@ -73,11 +73,16 @@ function CalendarView({ tasks }) {
   for (let d = 1; d <= days; d++) {
     const key = localKey(new Date(y, m, d));
     const list = tasks.filter((t) => t.due === key);
+    const dueNotes = pages.filter((p) => p.props.due === key);
     cells.push(
       <div key={d} className={"cal-cell" + (d === now.getDate() ? " today" : "")}>
         <div className="cal-day">{d}</div>
         {list.slice(0, 2).map((t) => (
           <div key={t.id} className={"cal-task" + (t.done ? " done" : "")}>{t.title}</div>
+        ))}
+        {dueNotes.slice(0, 2).map((p) => (
+          <button key={p.id} className={"cal-task page" + (p.props.status === "Done" ? " done" : "")}
+            onClick={() => onOpenPage(p.id)}>{p.icon || "·"} {p.title || "Untitled"}</button>
         ))}
       </div>
     );

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BLOCK_TYPES, CONTINUES, SHORTCUTS, TEXT_TYPES, makeBlock, uid } from "./blocks";
 import {
   TableBlock, MediaBlock, ColumnsBlock, TocBlock, CalendarBlock, JournalBlock, DatabaseBlock,
-} from "./SpecialBlocks";
+} from "./special";
 import "./BlockEditor.css";
 
 const LANGS = ["javascript", "python", "java", "c", "cpp", "sql", "html", "css", "bash", "text"];
@@ -93,9 +93,14 @@ export default function BlockEditor({ blocks, onChange }) {
   const [handleFor, setHandleFor] = useState(null);
   const refs = useRef({});
 
+  const focusStart = useRef(false);
+
   useEffect(() => {
     if (focusId && refs.current[focusId]) {
-      refs.current[focusId].focus();
+      const el = refs.current[focusId];
+      el.focus();
+      if (focusStart.current) el.setSelectionRange(0, 0);
+      focusStart.current = false;
       setFocusId(null);
     }
   }, [focusId, blocks]);
@@ -216,8 +221,18 @@ export default function BlockEditor({ blocks, onChange }) {
       if (CONTINUES.includes(block.type) && block.text === "") {
         return patch(block.id, { type: "text" });
       }
+      // Split the block at the caret: text before stays, text after moves to the new block.
       const type = CONTINUES.includes(block.type) ? block.type : "text";
-      return insertAfter(block.id, makeBlock(type));
+      const ta = e.target;
+      const before = block.text.slice(0, ta.selectionStart);
+      const after = block.text.slice(ta.selectionEnd);
+      const fresh = makeBlock(type, after);
+      const next = blocks.map((b) => (b.id === block.id ? { ...b, text: before } : b));
+      next.splice(i + 1, 0, fresh);
+      onChange(next);
+      focusStart.current = true;
+      setFocusId(fresh.id);
+      return;
     }
 
     if (e.key === "Backspace" && block.text === "") {

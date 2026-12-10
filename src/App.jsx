@@ -1,20 +1,59 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
 import Home from "./pages/Home";
 import Space from "./pages/Space";
 import NoteView from "./pages/NoteView";
-import { load, save, newPage, localKey } from "./data";
+import { load, save, loadTabs, saveTabs, newPage, localKey } from "./data";
 import { uid } from "./components/editor/blocks";
+
+const SPACES = ["pages", "tasks", "calendar", "progress", "templates"];
+const EDIT_GAP_MS = 60_000; // an edit session counts as activity at most once a minute per page
 
 export default function App() {
   const [state, setState] = useState(load);
-  const [view, setView] = useState("home");
-  const [activeId, setActiveId] = useState(null);
-  const [tabs, setTabs] = useState([]);
+  const [tabs, setTabs] = useState(loadTabs);
+  const [saveStatus, setSaveStatus] = useState("saved"); // saved | saving | error
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const lastEdit = useRef({});
 
-  useEffect(() => save(state), [state]);
+  const navigate = useNavigate();
+  const navType = useNavigationType();
+  const { pathname } = useLocation();
 
+  // back / forward availability (React Router stores the history index in history.state)
+  const histIdx = window.history.state?.idx ?? 0;
+  const maxIdx = useRef(0);
+  maxIdx.current = navType === "PUSH" ? histIdx : Math.max(maxIdx.current, histIdx);
+
+  // ---- route -> view ----
+  const seg = pathname.split("/").filter(Boolean);
+  const activeId = seg[0] === "page" ? seg[1] : null;
+  const view = seg.length === 0 ? "home" : seg[0] === "page" ? "note" : seg[0];
+
+  // ---- debounced save (no more write on every keystroke) ----
+  useEffect(() => {
+    setSaveStatus("saving");
+    const t = setTimeout(() => setSaveStatus(save(state) ? "saved" : "error"), 500);
+    return () => clearTimeout(t);
+  }, [state]);
+
+  useEffect(() => saveTabs(tabs), [tabs]);
+
+  // save right away if the tab is closed mid-debounce
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    const flush = () => save(stateRef.current);
+    window.addEventListener("beforeunload", flush);
+    return () => window.removeEventListener("beforeunload", flush);
+  }, []);
+
+  // close the mobile sidebar after navigating
+  useEffect(() => setSidebarOpen(false), [pathname]);
+
+  // activity = meaningful events only (not keystrokes)
   const bump = (s) => {
     const k = localKey();
     return { ...s, activity: { ...s.activity, [k]: (s.activity[k] || 0) + 1 } };
@@ -22,24 +61,17 @@ export default function App() {
 
   const openPage = (id) => {
     setTabs((t) => (t.includes(id) ? t : [...t, id]));
-    setActiveId(id);
-    setView("note");
+    navigate("/page/" + id);
   };
 
-  const nav = (name) => {
-    setView(name);
-    setActiveId(null);
-  };
+  const nav = (name) => navigate(name === "home" ? "/" : "/" + name);
 
   const closeTab = (id) => {
     const next = tabs.filter((x) => x !== id);
     setTabs(next);
     if (id === activeId) {
-      if (next.length) setActiveId(next[next.length - 1]);
-      else {
-        setActiveId(null);
-        setView("home");
-      }
+      if (next.length) navigate("/page/" + next[next.length - 1]);
+      else navigate("/");
     }
   };
 
@@ -49,13 +81,18 @@ export default function App() {
     openPage(p.id);
   };
 
-  const updatePage = (id, patch) =>
-    setState((s) =>
-      bump({
+  const updatePage = (id, patch) => {
+    const now = Date.now();
+    const countIt = "blocks" in patch && now - (lastEdit.current[id] || 0) > EDIT_GAP_MS;
+    if (countIt) lastEdit.current[id] = now;
+    setState((s) => {
+      const next = {
         ...s,
-        pages: s.pages.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
-      })
-    );
+        pages: s.pages.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: now } : p)),
+      };
+      return countIt ? bump(next) : next;
+    });
+  };
 
   const deletePage = (id) => {
     const ids = [id];
@@ -67,11 +104,8 @@ export default function App() {
     const nextTabs = tabs.filter((t) => !ids.includes(t));
     setTabs(nextTabs);
     if (ids.includes(activeId)) {
-      if (nextTabs.length) setActiveId(nextTabs[nextTabs.length - 1]);
-      else {
-        setActiveId(null);
-        setView("home");
-      }
+      if (nextTabs.length) navigate("/page/" + nextTabs[nextTabs.length - 1]);
+      else navigate("/");
     }
     setState((s) => ({ ...s, pages: s.pages.filter((p) => !ids.includes(p.id)) }));
   };
@@ -87,7 +121,7 @@ export default function App() {
       favorite: false,
       updatedAt: Date.now(),
     };
-    setState((s) => ({ ...s, pages: [...s.pages, copy] }));
+    setState((s) => bump({ ...s, pages: [...s.pages, copy] }));
     openPage(copy.id);
   };
 
@@ -97,10 +131,13 @@ export default function App() {
       pages: s.pages.map((p) => (p.id === id ? { ...p, favorite: !p.favorite } : p)),
     }));
 
+  // completing a task is activity; un-completing it is not
   const toggleTask = (id) =>
-    setState((s) =>
-      bump({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) })
-    );
+    setState((s) => {
+      const t = s.tasks.find((x) => x.id === id);
+      const next = { ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) };
+      return t && !t.done ? bump(next) : next;
+    });
 
   const addTask = (t) =>
     setState((s) => ({ ...s, tasks: [...s.tasks, { id: uid(), done: false, ...t }] }));
@@ -109,10 +146,18 @@ export default function App() {
     setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) }));
 
   const page = state.pages.find((p) => p.id === activeId);
-  const tabPages = tabs.map((id) => state.pages.find((p) => p.id === id)).filter(Boolean);
+  const tabPages = useMemo(
+    () => tabs.map((id) => state.pages.find((p) => p.id === id)).filter(Boolean),
+    [tabs, state.pages]
+  );
+
+  // opening a /page/:id link directly adds it as a tab
+  useEffect(() => {
+    if (page && !tabs.includes(page.id)) setTabs((t) => [...t, page.id]);
+  }, [page, tabs]);
 
   return (
-    <div className="app">
+    <div className={"app" + (sidebarOpen ? " side-open" : "")}>
       <Sidebar
         pages={state.pages}
         view={view}
@@ -122,15 +167,23 @@ export default function App() {
         onNewPage={(tpl, parent) => createPage(tpl, parent)}
         onIconChange={(id, icon) => updatePage(id, { icon })}
       />
+      {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
       <div className="main">
         <TopBar
           pages={state.pages}
           tabs={tabPages}
           view={view}
           activeId={activeId}
+          saveStatus={saveStatus}
+          canBack={histIdx > 0}
+          canForward={histIdx < maxIdx.current}
+          onBack={() => navigate(-1)}
+          onForward={() => navigate(1)}
+          onNewPage={() => createPage()}
           onHome={() => nav("home")}
           onOpenPage={openPage}
           onCloseTab={closeTab}
+          onMenu={() => setSidebarOpen((v) => !v)}
         />
         <div className="content">
           {view === "home" && (
@@ -156,7 +209,14 @@ export default function App() {
               onNewSubpage={(parentId) => createPage(null, parentId)}
             />
           )}
-          {["pages", "tasks", "calendar", "progress", "templates"].includes(view) && (
+          {view === "note" && !page && (
+            <div className="space">
+              <h1 className="space-title">Page not found</h1>
+              <p className="muted">This page was deleted or the link is wrong.</p>
+              <button className="btn" onClick={() => nav("home")}>Go home</button>
+            </div>
+          )}
+          {SPACES.includes(view) && (
             <Space
               view={view}
               pages={state.pages}
@@ -169,9 +229,14 @@ export default function App() {
               onDeleteTask={deleteTask}
             />
           )}
+          {view !== "note" && view !== "home" && !SPACES.includes(view) && (
+            <div className="space">
+              <h1 className="space-title">Not found</h1>
+              <button className="btn" onClick={() => nav("home")}>Go home</button>
+            </div>
+          )}
         </div>
       </div>
-      <button className="fab" onClick={() => createPage()} aria-label="New page">+</button>
     </div>
   );
 }
