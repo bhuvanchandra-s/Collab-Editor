@@ -4,6 +4,9 @@ import "dotenv/config";
 export const DEFAULT_URL = "mysql://root:root@localhost:3306/collab";
 
 // "mysql://user:pass@host:3306/dbname" -> mysql2 options. "Z" = store and read times as UTC.
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
+
+// "mysql://user:pass@host:3306/dbname" -> mysql2 options. "Z" = store and read times as UTC.
 export function configFromUrl(url) {
   const u = new URL(url);
   return {
@@ -13,6 +16,10 @@ export function configFromUrl(url) {
     password: decodeURIComponent(u.password),
     database: u.pathname.slice(1) || undefined,
     timezone: "Z",
+    // MySQL 8 (caching_sha2_password) needs a one-time key exchange on the first login after the MySQL
+    // service starts. Over TLS that is automatic; on this machine (loopback) it is safe to allow without TLS.
+    // For a remote database, use TLS instead.
+    allowPublicKeyRetrieval: LOCAL_HOSTS.includes(u.hostname),
   };
 }
 

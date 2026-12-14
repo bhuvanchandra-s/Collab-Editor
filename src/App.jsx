@@ -5,18 +5,99 @@ import TopBar from "./components/TopBar";
 import Home from "./pages/Home";
 import Space from "./pages/Space";
 import NoteView from "./pages/NoteView";
-import { load, save, loadTabs, saveTabs, newPage, localKey } from "./data";
+import { load, loadTabs, saveTabs, newPage, localKey, wasImported, markImported } from "./data";
 import { uid } from "./components/editor/blocks";
+import { api, ApiError, toImportPayload, toServerPage, toServerPatch, toServerTask } from "./api";
+import { createSync } from "./sync";
 
 const SPACES = ["pages", "tasks", "calendar", "progress", "templates"];
 const EDIT_GAP_MS = 60_000; // an edit session counts as activity at most once a minute per page
 
+/* ---------- load the workspace from the server ---------- */
+
+async function fetchWorkspace() {
+  let data = await api.get("/state");
+  const empty = !data.pages.length && !data.tasks.length && !Object.keys(data.activity).length;
+
+  if (!empty) {
+    markImported();
+  } else if (!wasImported()) {
+    // First run with an empty database: move the old browser data (or the sample workspace) into MySQL once.
+    try {
+      await api.post("/import", toImportPayload(load()));
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) throw e; // 409 = someone already filled it
+    }
+    markImported();
+    data = await api.get("/state");
+  }
+  return data;
+}
+
 export default function App() {
-  const [state, setState] = useState(load);
+  const [boot, setBoot] = useState({ phase: "loading" });
+  const started = useRef(false);
+
+  const start = async () => {
+    setBoot({ phase: "loading" });
+    try {
+      setBoot({ phase: "ready", data: await fetchWorkspace() });
+    } catch (error) {
+      console.error(error);
+      setBoot({ phase: "error", error });
+    }
+  };
+
+  useEffect(() => {
+    if (started.current) return; // React StrictMode runs effects twice in development
+    started.current = true;
+    start();
+  }, []);
+
+  if (boot.phase === "ready") return <Workspace initial={boot.data} />;
+
+  if (boot.phase === "error") {
+    const down = boot.error instanceof ApiError && boot.error.status === 0;
+    return (
+      <div className="boot">
+        <div className="boot-box">
+          <h2>{down ? "Can't reach the server" : "Couldn't load your workspace"}</h2>
+          {down ? (
+            <p>
+              Start the API with <code>npm run dev</code> inside the <code>server</code> folder, and make sure
+              MySQL is running. Then try again.
+            </p>
+          ) : (
+            <p>{boot.error.message}</p>
+          )}
+          <button className="btn" onClick={start}>Try again</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="boot">
+      <div className="boot-box">Loading your workspace…</div>
+    </div>
+  );
+}
+
+/* ---------- the workspace itself ---------- */
+
+function Workspace({ initial }) {
+  const [state, setState] = useState(initial);
   const [tabs, setTabs] = useState(loadTabs);
-  const [saveStatus, setSaveStatus] = useState("saved"); // saved | saving | error
+  const [saveStatus, setSaveStatus] = useState("saved"); // saved | saving | offline | rejected
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const lastEdit = useRef({});
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const syncRef = useRef(null);
+  if (!syncRef.current) syncRef.current = createSync(setSaveStatus);
+  const sync = syncRef.current;
 
   const navigate = useNavigate();
   const navType = useNavigationType();
@@ -32,31 +113,36 @@ export default function App() {
   const activeId = seg[0] === "page" ? seg[1] : null;
   const view = seg.length === 0 ? "home" : seg[0] === "page" ? "note" : seg[0];
 
-  // ---- debounced save (no more write on every keystroke) ----
-  useEffect(() => {
-    setSaveStatus("saving");
-    const t = setTimeout(() => setSaveStatus(save(state) ? "saved" : "error"), 500);
-    return () => clearTimeout(t);
-  }, [state]);
-
   useEffect(() => saveTabs(tabs), [tabs]);
 
-  // save right away if the tab is closed mid-debounce
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  // don't lose edits when the tab is hidden or closed
   useEffect(() => {
-    const flush = () => save(stateRef.current);
-    window.addEventListener("beforeunload", flush);
-    return () => window.removeEventListener("beforeunload", flush);
-  }, []);
+    const beforeUnload = (e) => {
+      if (sync.hasUnsaved()) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    const onHide = () => document.visibilityState === "hidden" && sync.flushAll();
+    const onPageHide = () => sync.flushNow();
+    window.addEventListener("beforeunload", beforeUnload);
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [sync]);
 
   // close the mobile sidebar after navigating
   useEffect(() => setSidebarOpen(false), [pathname]);
 
   // activity = meaningful events only (not keystrokes)
-  const bump = (s) => {
+  const bumpActivity = () => {
     const k = localKey();
-    return { ...s, activity: { ...s.activity, [k]: (s.activity[k] || 0) + 1 } };
+    setState((s) => ({ ...s, activity: { ...s.activity, [k]: (s.activity[k] || 0) + 1 } }));
+    sync.bump(k);
   };
 
   const openPage = (id) => {
@@ -77,27 +163,30 @@ export default function App() {
 
   const createPage = (template, parentId = null) => {
     const p = newPage(template, parentId);
-    setState((s) => bump({ ...s, pages: [...s.pages, p] }));
+    setState((s) => ({ ...s, pages: [...s.pages, p] }));
+    sync.createPage(toServerPage(p));
+    bumpActivity();
     openPage(p.id);
   };
 
   const updatePage = (id, patch) => {
     const now = Date.now();
-    const countIt = "blocks" in patch && now - (lastEdit.current[id] || 0) > EDIT_GAP_MS;
-    if (countIt) lastEdit.current[id] = now;
-    setState((s) => {
-      const next = {
-        ...s,
-        pages: s.pages.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: now } : p)),
-      };
-      return countIt ? bump(next) : next;
-    });
+    if ("blocks" in patch && now - (lastEdit.current[id] || 0) > EDIT_GAP_MS) {
+      lastEdit.current[id] = now;
+      bumpActivity();
+    }
+    setState((s) => ({
+      ...s,
+      pages: s.pages.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: now } : p)),
+    }));
+    sync.patchPage(id, toServerPatch(patch));
   };
 
   const deletePage = (id) => {
+    const pages = stateRef.current.pages;
     const ids = [id];
     for (let i = 0; i < ids.length; i++) {
-      state.pages.forEach((p) => {
+      pages.forEach((p) => {
         if (p.parentId === ids[i] && !ids.includes(p.id)) ids.push(p.id);
       });
     }
@@ -108,10 +197,12 @@ export default function App() {
       else navigate("/");
     }
     setState((s) => ({ ...s, pages: s.pages.filter((p) => !ids.includes(p.id)) }));
+    sync.cancel(ids);
+    sync.removePage(id); // sub-pages are deleted by the database (cascade)
   };
 
   const duplicatePage = (id) => {
-    const src = state.pages.find((p) => p.id === id);
+    const src = stateRef.current.pages.find((p) => p.id === id);
     if (!src) return;
     const copy = {
       ...JSON.parse(JSON.stringify(src)),
@@ -121,29 +212,40 @@ export default function App() {
       favorite: false,
       updatedAt: Date.now(),
     };
-    setState((s) => bump({ ...s, pages: [...s.pages, copy] }));
+    setState((s) => ({ ...s, pages: [...s.pages, copy] }));
+    sync.createPage(toServerPage(copy));
+    bumpActivity();
     openPage(copy.id);
   };
 
-  const toggleFavorite = (id) =>
-    setState((s) => ({
-      ...s,
-      pages: s.pages.map((p) => (p.id === id ? { ...p, favorite: !p.favorite } : p)),
-    }));
+  const toggleFavorite = (id) => {
+    const cur = stateRef.current.pages.find((p) => p.id === id);
+    if (!cur) return;
+    const favorite = !cur.favorite;
+    setState((s) => ({ ...s, pages: s.pages.map((p) => (p.id === id ? { ...p, favorite } : p)) }));
+    sync.patchPage(id, { favorite });
+  };
 
   // completing a task is activity; un-completing it is not
-  const toggleTask = (id) =>
-    setState((s) => {
-      const t = s.tasks.find((x) => x.id === id);
-      const next = { ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: !x.done } : x)) };
-      return t && !t.done ? bump(next) : next;
-    });
+  const toggleTask = (id) => {
+    const t = stateRef.current.tasks.find((x) => x.id === id);
+    if (!t) return;
+    const done = !t.done;
+    setState((s) => ({ ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, done } : x)) }));
+    sync.patchTask(id, { done });
+    if (done) bumpActivity();
+  };
 
-  const addTask = (t) =>
-    setState((s) => ({ ...s, tasks: [...s.tasks, { id: uid(), done: false, ...t }] }));
+  const addTask = (t) => {
+    const task = { id: uid(), done: false, ...t };
+    setState((s) => ({ ...s, tasks: [...s.tasks, task] }));
+    sync.createTask(toServerTask(task));
+  };
 
-  const deleteTask = (id) =>
+  const deleteTask = (id) => {
     setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) }));
+    sync.removeTask(id);
+  };
 
   const page = state.pages.find((p) => p.id === activeId);
   const tabPages = useMemo(

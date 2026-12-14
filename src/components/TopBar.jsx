@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import DefaultIcon from "./DefaultIcon";
 import { USER } from "../data";
 
-const STATUS_TEXT = { saved: "Saved", saving: "Saving…", error: "Storage full: changes not saved" };
+const STATUS_TEXT = {
+  saved: "Saved",
+  saving: "Saving…",
+  offline: "Offline, retrying…",
+  rejected: "Couldn't save (see console)",
+};
 
 const Svg = ({ d, size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"

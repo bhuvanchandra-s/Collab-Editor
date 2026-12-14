@@ -117,6 +117,7 @@ const seed = () => ({
   activity: {},
 });
 
+// Browser data from before the backend existed (or the sample workspace if there is none). Used for the one-time import.
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -132,15 +133,10 @@ export function load() {
   return seed();
 }
 
-// Returns true when saved, false when the browser refused (e.g. storage full).
-export function save(state) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-    return true;
-  } catch {
-    return false;
-  }
-}
+// Set once the workspace lives in MySQL, so an emptied database is not re-filled from old browser data.
+const IMPORTED_KEY = "student-planner-imported-v1";
+export const wasImported = () => localStorage.getItem(IMPORTED_KEY) === "1";
+export const markImported = () => localStorage.setItem(IMPORTED_KEY, "1");
 
 const TABS_KEY = "student-planner-tabs-v1";
 

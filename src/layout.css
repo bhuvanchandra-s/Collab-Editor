@@ -318,3 +318,11 @@
 @keyframes ntab-in { from { opacity: 0; transform: translateY(2px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ntab { animation: none; } .tabs { scroll-behavior: auto; } }
 @media (max-width: 800px) { .tb-nav { display: none; } .ntab { flex-basis: 130px; } }
+
+/* ===== boot screen + sync status ===== */
+.boot { min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--text-muted); }
+.boot-box { max-width: 440px; text-align: center; line-height: 1.5; }
+.boot-box h2 { margin: 0 0 8px; font-size: 18px; color: var(--text); }
+.boot-box code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+.boot-box .btn { margin-top: 14px; }
+.save-status.offline, .save-status.rejected { color: #e03e3e; font-weight: 500; }

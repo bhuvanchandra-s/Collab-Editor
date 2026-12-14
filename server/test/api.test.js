@@ -117,3 +117,30 @@ test("activity bump and combined state", async () => {
   assert.equal(s.body.activity["2026-12-09"], 2);
   assert.ok(Array.isArray(s.body.pages) && Array.isArray(s.body.tasks));
 });
+
+test("import: only into an empty database, parents before children, all or nothing", async () => {
+  await pool.query("SET FOREIGN_KEY_CHECKS = 0");
+  for (const t of ["pages", "tasks", "activity"]) await pool.query(`TRUNCATE TABLE ${t}`);
+  await pool.query("SET FOREIGN_KEY_CHECKS = 1");
+
+  const payload = {
+    pages: [
+      { id: "child", parentId: "root", title: "Child" },          // listed before its parent
+      { id: "root", title: "Root", blocks: [{ id: "x", type: "text", text: "hi" }] },
+      { id: "orphan", parentId: "ghost", title: "Orphan" },       // missing parent -> top level
+    ],
+    tasks: [{ id: "t1", title: "Task", subject: "DSA", due: "2026-12-10", done: true }],
+    activity: { "2026-12-09": 3 },
+  };
+  const ok = await call("POST", "/import", payload);
+  assert.equal(ok.status, 201);
+  const s = await call("GET", "/state");
+  assert.equal(s.body.pages.length, 3);
+  assert.equal(s.body.pages.find((p) => p.id === "child").parentId, "root");
+  assert.equal(s.body.pages.find((p) => p.id === "orphan").parentId, null);
+  assert.equal(s.body.tasks[0].done, true);
+  assert.equal(s.body.activity["2026-12-09"], 3);
+
+  assert.equal((await call("POST", "/import", payload)).status, 409);        // not empty any more
+  assert.equal((await call("POST", "/import", { pages: [{ id: "z", bogus: 1 }], tasks: [], activity: {} })).status, 400);
+});

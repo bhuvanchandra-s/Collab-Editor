@@ -5,11 +5,13 @@ import { all } from "./db.js";
 import pages, { toPage } from "./routes/pages.js";
 import tasks, { toTask } from "./routes/tasks.js";
 import activity, { readActivity } from "./routes/activity.js";
+import importer from "./routes/import.js";
 
 export const app = express();
 
 app.use(cors({ origin: (process.env.CORS_ORIGIN || "http://localhost:5173").split(",") }));
-app.use(express.json({ limit: "5mb" }));
+// image blocks are stored inline (base64), so allow bigger bodies than the 100kb default
+app.use(express.json({ limit: "25mb" }));
 
 app.get("/api/health", async (_req, res) => {
   await all("SELECT 1");
@@ -29,6 +31,7 @@ app.get("/api/state", async (_req, res) => {
 app.use("/api/pages", pages);
 app.use("/api/tasks", tasks);
 app.use("/api/activity", activity);
+app.use("/api/import", importer);
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 

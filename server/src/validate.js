@@ -39,3 +39,12 @@ export const taskCreate = taskPatch
   .strict();
 
 export const bumpBody = z.object({ day }).strict();
+
+// One-time import of an existing workspace (e.g. from the browser's localStorage).
+export const importBody = z
+  .object({
+    pages: z.array(pageCreate.extend({ id: idStr })).max(2000),
+    tasks: z.array(taskCreate.extend({ id: idStr })).max(5000),
+    activity: z.record(day, z.number().int().min(0).max(1_000_000)),
+  })
+  .strict();
